@@ -1,0 +1,133 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-paperpilot}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB:-paperpilot}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - paperpilot-internal
+
+  qdrant:
+    image: qdrant/qdrant:v1.12.5
+    restart: always
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-}
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333 && echo -e \"GET /readyz HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200 OK\" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - paperpilot-internal
+
+  redis:
+    image: redis:7.4-alpine
+    restart: always
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - paperpilot-internal
+
+  ollama:
+    image: ollama/ollama:0.5.7
+    profiles: ["ollama"]
+    restart: always
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - paperpilot-internal
+
+  backend:
+    image: ${BACKEND_IMAGE:-ghcr.io/paperpilot-ai/research-intelligence-copilot-backend:latest}
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: always
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+      DEBUG: "false"
+      POSTGRES_HOST: postgres
+      REDIS_HOST: redis
+      QDRANT_HOST: qdrant
+      STORAGE_DIR: /app/storage
+      PDF_STORAGE_DIR: /app/storage/pdfs
+      REPORT_STORAGE_DIR: /app/storage/reports
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - uploaded_pdfs:/app/storage/pdfs
+      - generated_reports:/app/storage/reports
+      - huggingface_cache:/app/.cache/huggingface
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=5)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    read_only: false
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - paperpilot-internal
+
+  frontend:
+    image: ${FRONTEND_IMAGE:-ghcr.io/paperpilot-ai/research-intelligence-copilot-frontend:latest}
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api/v1}
+    restart: always
+    ports:
+      - "80:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - paperpilot-internal
+
+volumes:
+  postgres_data:
+  qdrant_data:
+  redis_data:
+  ollama_data:
+  uploaded_pdfs:
+  generated_reports:
+  huggingface_cache:
+
+networks:
+  paperpilot-internal:
+    driver: bridge

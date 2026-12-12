@@ -1,0 +1,16 @@
+name: Feature Request
+description: Propose a new academic provider, RAG improvement, or UI feature
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature summary
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Research or engineering motivation
+    validations:
+      required: true
