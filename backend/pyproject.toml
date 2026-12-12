@@ -38,7 +38,7 @@ dependencies = [
     "langchain-text-splitters>=0.3.4,<0.4.0",
     "langchain-groq==0.2.2",
     "langchain-ollama==0.2.2",
-    "langgraph==0.2.60",
+    "langgraph==1.2.25",
     "reportlab==4.2.5",
     "defusedxml==0.7.1",
     "structlog==24.4.0",
