@@ -52,7 +52,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build & Push Backend (${{ github.ref_name }})
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ./backend
           file: ./backend/Dockerfile
@@ -62,7 +62,7 @@ jobs:
             ghcr.io/${{ steps.owner.outputs.name }}/research-intelligence-copilot-backend:latest
 
       - name: Build & Push Frontend (${{ github.ref_name }})
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ./frontend
           file: ./frontend/Dockerfile
